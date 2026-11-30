@@ -1,0 +1,38 @@
+#!/bin/bash
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/clean/logs/
+#$ -q UI-GPU,MS,all.q
+#$ -l gpu=true
+#$ -l ngpus=1
+#$ -pe smp 10
+#$ -l h_rt=24:00:00
+#$ -r y
+#$ -S /bin/bash
+# Clean-set equilibration, identical to andthiel's equil.job (cphmd/{ASP,GLU}/repEx-penta/run1_GPU):
+#   OpenMM, 10 cycles x (1 CPU step + 50000 GPU steps) = 500 ps at 1 fs, Langevin, titration and tautomer
+#   lambdas held fixed. Titration state from the key (guess.titration.state + esv.special.residues.pka,
+#   or esv.special.residues.titration for the bracketing replicas); tautomer from TAUT.
+# Requires the ffx-equilfix build (ExtendedSystem seeds theta from the guessed titration state; the
+# earlier builds started every lambda at 0.5, so "fixed" equilibration ran half-protonated).
+# Usage: qsub -N <name> -v RUNDIR=<dir>,PH=<pH>,SYS=<ASP_penta|GLU_penta>,TAUT=<0|1>,EXPECT=<0|1> equil.job
+set -uo pipefail
+FFXC=/nfsscratch/Users/maemmad/phafed_test/ffx-equilfix/bin/ffxc
+cd "$RUNDIR" || exit 100
+rm -f ${SYS}.dyn ${SYS}.esv ${SYS}.arc EQUIL_DONE   # a requeued (pre-empted) attempt restarts from scratch
+echo "$(date)  Host $(hostname)  GPU ${CUDA_VISIBLE_DEVICES:-unset}  $RUNDIR  pH $PH  tautomer $TAUT  expect titration lambda $EXPECT"
+$FFXC -Dpj.nt=$NSLOTS -Dplatform=OMM test.PhDynamics --mdE OpenMM --cycles 10 --titrationSteps 1 --coordinateSteps 50000 \
+  -Dguess.titration.state=true -Dlambda.tautomer.initial=$TAUT -Dfix.titration.lambda=true -Dfix.tautomer.lambda=true \
+  -i Stochastic --dt 1.0 --pH $PH ${SYS}.pdb > equil.out 2>&1
+status=$?
+# The titration lambda must have been held at the intended end state: in the last lambda histogram
+# (rows = titration lambda bins, written after every CPU segment) every count must sit in the
+# [0.9-1.0] row (EXPECT=1) or the [0.0-0.1] row (EXPECT=0).
+read total inrow < <(awk -v e=$EXPECT '/ESV: [0-9]+-/{blk=NR; t=0; w=0} blk && NR>blk+2 && NR<=blk+12 {
+    s=0; for (i=2; i<=NF; i++) s+=$i; t+=s; if ((e==1 && NR==blk+12) || (e==0 && NR==blk+3)) w=s }
+  END{print t+0, w+0}' equil.out)
+echo "ffxc exit $status; titration histogram: $inrow of $total samples in the lambda=$EXPECT bin"
+if [ "$total" -eq 0 ] || [ "$inrow" -ne "$total" ]; then echo "TITRATION STATE WRONG"; exit 100; fi
+n=$(grep -c "Completed  *50000 time steps" equil.out)
+if [ $status -ne 0 ] || [ "$n" -lt 10 ] || [ ! -s ${SYS}.dyn ]; then echo "Equilibration incomplete ($n/10 cycles)"; exit 99; fi
+touch EQUIL_DONE; echo "EQUIL_DONE $(date)"

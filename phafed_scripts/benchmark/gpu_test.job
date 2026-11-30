@@ -1,0 +1,40 @@
+#!/bin/bash
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q MS,UI-GPU
+#$ -l gpu=true
+#$ -l ngpus=1
+#$ -pe smp 20
+#$ -l h_rt=72:00:00
+#$ -S /bin/bash
+#$ -N gpuAFED
+
+# Constant-pH run with the CpHMD GPU alternation (PhDynamics OpenMM branch): each cycle =
+# TSTEPS steps of lambda + atom dynamics on the CPU (FFX), then CSTEPS steps of atom dynamics on the
+# GPU (OpenMM) with lambda frozen. MODE=afed: pH-AFED (m150000, 1500 K, Nose-Hoover chain on lambda);
+# MODE=cphmd: standard CpHMD (lambda mass 5, friction 0.5, 298 K). Not self-resuming (MS does not pre-empt).
+# Resubmitting in the same RUNDIR continues from ASP_penta.dyn/.esv into afed_gpu.partNN.out.
+set -uo pipefail
+T=/nfsscratch/Users/maemmad/phafed_test
+RUNDIR=${RUNDIR:-prod/gpu_afed_nhc_m150000_T1500_t0.5_b2.4_r1}
+CYCLES=${CYCLES:-400}
+TSTEPS=${TSTEPS:-1000}
+CSTEPS=${CSTEPS:-9000}
+FFXC=$T/ffx-nhc/bin/ffxc
+if [ "${MODE:-afed}" = afed ]; then LAMBDA="--phAFED --thetaFriction 0 --thetaMass 150000 --thetaTemp 1500"
+else LAMBDA="--thetaFriction 0.5 --thetaMass 5"; fi
+cd "$T/$RUNDIR" || exit 100
+echo "$(date)  Host $(hostname)  GPU: ${CUDA_VISIBLE_DEVICES:-unset}  $RUNDIR  cycles $CYCLES x ($TSTEPS CPU + $CSTEPS GPU)"
+nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv 2>/dev/null
+CMD="$FFXC -Dpj.nt=$NSLOTS -Dplatform=OMM test.PhDynamics --mdE OpenMM --pH ${PH:-3.44} -i Stochastic -b Adiabatic \
+ --cycles $CYCLES --titrationSteps $TSTEPS --coordinateSteps $CSTEPS -r 0.1 --titrationReport 0.01 --dt 1.0 -w 10.0 \
+ $LAMBDA ASP_penta.pdb"
+OUT=afed_gpu.out
+n=1
+while [ -e "$OUT" ]; do n=$((n + 1)); OUT=$(printf "afed_gpu.part%02d.out" $n); done
+echo "Command: $CMD  > $OUT"
+$CMD > "$OUT" 2>&1
+status=$?
+echo "$(date)  ffxc exited ($status)"
+exit $status

@@ -1,0 +1,68 @@
+#!/bin/bash
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/clean/logs/
+#$ -q UI-GPU,all.q
+#$ -l gpu=true
+#$ -l ngpus=1
+#$ -pe smp 20
+#$ -l h_rt=72:00:00
+#$ -l s_rt=71:30:00
+#$ -r y
+#$ -notify
+#$ -wd /nfsscratch/Users/maemmad/phafed_test/clean
+#$ -l h=!argon-itf-bx53-0[124]*
+#$ -S /bin/bash
+# v3 of prod_gpu.job (Nov 25): same run protocol as prod_gpu.job (v2), with
+#   - MS queue dropped (unavailable), argon-itf-bx53-01, -02 and -04 (added Nov 30) excluded (bad GPUs: CUDA_ERROR_NOT_INITIALIZED / NO_DEVICE)
+#   - target cycles read from $RUNDIR/TARGET when present (lets the convergence check extend or stop a run
+#     without resubmitting); CYCLES from -v is the fallback
+#   - MAX_ATTEMPTS raised to 400 for long extensions on the pre-emptible queue
+# Usage: qsub -N <name> -v MODE=cphmd|afed,RUNDIR=<dir>,PH=<pH>,SYS=<sys>,CYCLES=<total> prod_gpu2.job
+set -uo pipefail
+preempted() {
+  echo "$(date)  Signal received (pre-emption); requeueing."
+  [ -n "${PID:-}" ] && kill -TERM "$PID" 2>/dev/null && wait "$PID" 2>/dev/null
+  exit 99
+}
+trap preempted TERM USR1 USR2
+FFXC=/nfsscratch/Users/maemmad/phafed_test/ffx-equilfix/bin/ffxc
+TSTEPS=${TSTEPS:-1000}
+CSTEPS=${CSTEPS:-9000}
+MAX_ATTEMPTS=400
+cd "$RUNDIR" || exit 1
+[ -s TARGET ] && CYCLES=$(cat TARGET)
+
+done_cycles=0; n=0
+for f in $(ls prod.part*.out 2>/dev/null | sort); do
+  done_cycles=$((done_cycles + $(grep -c "Completed  *$CSTEPS time steps" "$f"))); n=$((n + 1))
+done
+echo "$(date)  Host $(hostname)  GPU ${CUDA_VISIBLE_DEVICES:-unset}  $RUNDIR: $done_cycles / $CYCLES cycles in $n attempts"
+if [ "$done_cycles" -ge "$CYCLES" ]; then echo "Run complete."; exit 0; fi
+if [ "$n" -ge "$MAX_ATTEMPTS" ]; then echo "Too many attempts ($n); giving up."; exit 0; fi
+if [ "$done_cycles" -gt 0 ] && [ ! -s $SYS.esv ]; then echo "Missing ESV restart"; exit 1; fi
+
+case "$MODE" in
+  afed)  LAMBDA="--phAFED --thetaFriction 0 --thetaMass 150000 --thetaTemp 1500" ;;
+  cphmd) LAMBDA="--thetaFriction 0.5 --thetaMass 5" ;;
+  *) echo "Unknown MODE=$MODE"; exit 1 ;;
+esac
+REMAIN=$((CYCLES - done_cycles))
+OUT=$(printf "prod.part%02d.out" $((n + 1)))
+CMD="$FFXC -Dpj.nt=$NSLOTS -Dplatform=OMM test.PhDynamics --mdE OpenMM --pH $PH -i Stochastic -b Adiabatic \
+ --cycles $REMAIN --titrationSteps $TSTEPS --coordinateSteps $CSTEPS -r 0.1 --titrationReport 0.01 --dt 1.0 -w 10.0 \
+ $LAMBDA $SYS.pdb"
+
+echo "Command: $CMD  > $OUT"
+$CMD > "$OUT" 2>&1 &
+PID=$!
+wait $PID
+status=$?
+trap - TERM USR1 USR2
+
+new=$(grep -c "Completed  *$CSTEPS time steps" "$OUT")
+echo "$(date)  ffxc exited ($status) after $new cycles this attempt"
+if [ $((done_cycles + new)) -ge "$CYCLES" ]; then echo "Run complete: $((done_cycles + new)) / $CYCLES cycles."; exit 0; fi
+if [ "$new" -gt 0 ]; then exit 99; fi   # progress made, then killed: requeue
+echo "No progress; see $OUT"
+exit 1

@@ -1,0 +1,11 @@
+#!/bin/bash
+#$ -N phafed-analyze-scan
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q UI
+#$ -pe smp 1
+#$ -l h_rt=00:30:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 analyze_phafed_test.py 10.0 scan/afed_m150_f0.5_b4_r1 scan/afed_m150_f0.5_b4_r2 scan/afed_m150_f5_b4_r1 scan/afed_m150_f5_b4_r2 scan/afed_m50_f0.5_b4_r1 scan/afed_m50_f0.5_b4_r2 scan/afed_m50_f5_b4_r1 scan/afed_m50_f5_b4_r2 scan/afed_m7500_f5_b2.4_r1 scan/afed_m7500_f5_b2.4_r2 scan/afed_m750_f0.5_b4_r1 scan/afed_m750_f0.5_b4_r2 scan/afed_m750_f5_b2.4_r1 scan/afed_m750_f5_b2.4_r2 scan/afed_m750_f5_b4_r1 scan/afed_m750_f5_b4_r2  afed_r1 afed_r2 afed_r3 cphmd_r1 cphmd_r2 cphmd_r3 > results_scan.txt 2>&1

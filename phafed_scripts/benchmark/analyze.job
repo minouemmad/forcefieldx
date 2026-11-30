@@ -1,0 +1,11 @@
+#!/bin/bash
+#$ -N phafed-analyze
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q UI
+#$ -pe smp 1
+#$ -l h_rt=00:30:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 analyze_phafed_test.py 6.0 | tee results.txt

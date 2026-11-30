@@ -1,0 +1,13 @@
+#!/bin/bash
+#$ -N drift2
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q all.q
+#$ -pe smp 1
+#$ -l h_rt=02:00:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 -I extract.py runs.json > logs/extract_nov21.log 2>&1
+python3 -I drift_check.py runs.json drift.json > results_drift.txt 2>&1
+python3 -I status.py runs.json status_nov21.json "$(date '+%b %-d %H:%M')" > logs/status_nov21.log 2>&1
+echo DRIFT2_DONE

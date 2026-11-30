@@ -1,0 +1,14 @@
+#!/bin/bash
+#$ -N phafed-reset-mass
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q UI
+#$ -pe smp 1
+#$ -l h_rt=00:10:00
+#$ -S /bin/bash
+set -e; trap 'exit 100' ERR
+S=/Dedicated/schnieders/maemmad/pHAFED/ASP/750K/3
+cd /nfsscratch/Users/maemmad/phafed_test/prod
+for d in afed_m7500_f0.5_b2.4_r? afed_m75000_f0.05_b2.4_r?; do
+  rm -f $d/*.out $d/ASP_penta.esv $d/ASP_penta.arc* $d/*.tmp; cp $S/ASP_penta.dyn $d/; ls $d
+done

@@ -1,0 +1,49 @@
+#!/bin/bash
+#$ -N phafed-build
+#$ -V
+#$ -cwd
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q UI
+#$ -pe smp 40
+#$ -l h_rt=02:00:00
+#$ -S /bin/bash
+
+# Build the fixed pH-AFED branch in a scratch copy so the git repo (which tracks target/) is untouched.
+set -euo pipefail
+# Exit status 100 puts this job in SGE error state, so jobs held on it (-hold_jid) stay held
+# instead of starting with stale jars.
+trap 'echo "BUILD FAILED (line $LINENO)"; exit 100' ERR
+SRC=/Dedicated/schnieders/maemmad/forcefieldx-phafed
+DST=${DST:-/nfsscratch/Users/maemmad/phafed_test/ffx-fixed}
+
+echo "Host: $(hostname)  Start: $(date)"
+mkdir -p "$DST"
+rsync -a --delete --exclude 'target/' --exclude '.git/' "$SRC/" "$DST/"
+cd "$DST"
+
+MVN_FLAGS="-B -DskipTests -Dmaven.javadoc.skip=true -Dgpg.skip=true -Dmaven.gitcommitid.skip=true"
+if ! mvn -o $MVN_FLAGS clean install; then
+  echo "Offline build failed; retrying online."
+  mvn $MVN_FLAGS clean install
+fi
+
+# Make sure bin/ffxc (which loads lib/*) picks up the freshly built FFX jars.
+for m in algorithms potential; do
+  cp -v modules/$m/target/ffx-$m-1.0.0.jar lib/
+done
+
+# Sanity checks: the fix must be in the compiled jars.
+for m in algorithms potential; do
+  unzip -l lib/ffx-$m-1.0.0.jar | grep -E "MolecularDynamics.class|extended/ExtendedSystem.class" || true
+done
+grep -n "setTemperature(" modules/algorithms/src/main/java/ffx/algorithms/dynamics/MolecularDynamics.java || true
+# Hard check: the compiled MolecularDynamics class must contain the new log string.
+unzip -p lib/ffx-algorithms-1.0.0.jar ffx/algorithms/dynamics/MolecularDynamics.class \
+  | grep -ac "Lambda Langevin integrators set to" >/dev/null || { echo "Fix not found in jar"; exit 100; }
+for c in DYNFilter; do
+  unzip -p lib/ffx-potential-1.0.0.jar ffx/potential/parsers/$c.class | grep -ac "Could not move" >/dev/null || { echo "Atomic restart write not found in $c"; exit 100; }
+done
+if [ -n "${REQUIRE:-}" ]; then (unzip -p lib/ffx-algorithms-1.0.0.jar; unzip -p lib/ffx-potential-1.0.0.jar) | grep -ac "$REQUIRE" >/dev/null || { echo "$REQUIRE not found in jar"; exit 100; }; echo "Verified: $REQUIRE"; fi
+echo "Verified: fixed MolecularDynamics is in lib/ffx-algorithms-1.0.0.jar"
+echo "Build finished: $(date)"

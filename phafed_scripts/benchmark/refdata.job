@@ -1,0 +1,10 @@
+#!/bin/bash
+#$ -N refdata
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q all.q
+#$ -pe smp 1
+#$ -l h_rt=03:00:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 -I repex_ref.py deck/repex_ref.json && python3 -I extract.py runs.json && echo REFDATA_DONE

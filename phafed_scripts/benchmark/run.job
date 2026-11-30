@@ -1,0 +1,42 @@
+#!/bin/bash
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q UI
+#$ -pe smp 40
+#$ -l h_rt=24:00:00
+#$ -S /bin/bash
+
+# Usage: qsub -N <name> -v MODE=afed|cphmd,RUNDIR=<dir>,NSTEPS=<n>[,SEG=<k>,MASS=..,FRIC=..,TTEMP=..,ASHBIAS=..] run.job
+# With SEG set, output goes to <mode>.seg<k>.out and the run continues from ASP_penta.dyn/.esv.
+# ASP pentapeptide at pH 3.44 (~ pKa), pure-CPU FFX dynamics, dt = 1 fs.
+set -euo pipefail
+# Exit 100 = SGE error state, so later segments held on this one stay held instead of running.
+trap 'echo "SEGMENT FAILED (line $LINENO)"; exit 100' ERR
+T=/nfsscratch/Users/maemmad/phafed_test
+FFXC=$T/ffx-fixed/bin/ffxc
+RUNDIR=${RUNDIR:-$MODE}
+NSTEPS=${NSTEPS:-20000}
+unzip -p "$T/ffx-fixed/lib/ffx-algorithms-1.0.0.jar" ffx/algorithms/dynamics/MolecularDynamics.class \
+  | grep -aq "Lambda Langevin integrators set to" || { echo "Fixed FFX build not found; aborting."; exit 100; }
+cd "$T/$RUNDIR"
+OUT="$T/$RUNDIR/$MODE.out"; [ -n "${SEG:-}" ] && OUT="$T/$RUNDIR/$MODE.seg$SEG.out"
+if [ -n "${SEG:-}" ] && [ "$SEG" -gt 1 ]; then [ -s ASP_penta.esv ] || { echo "Missing ESV restart"; exit 100; }; fi
+echo "Host: $(hostname)  Mode: $MODE  Dir: $RUNDIR  Steps: $NSTEPS  Slots: $NSLOTS  Start: $(date)"
+
+# Lambda values logged every 0.01 ps (--titrationReport); thermodynamics every 0.1 ps (-r).
+COMMON="-Dpj.nt=$NSLOTS test.PhDynamics --pH 3.44 -i Stochastic -b Adiabatic -n $NSTEPS -r 0.1 --titrationReport 0.01 --dt 1.0 -w 10.0"
+case "$MODE" in
+  afed)  EXTRA="--phAFED --thetaFriction ${FRIC:-0.5} --thetaMass ${MASS:-750} --thetaTemp ${TTEMP:-750}" ;;
+  cphmd) EXTRA="--thetaFriction ${FRIC:-0.5} --thetaMass ${MASS:-5}" ;;
+  *) echo "Unknown MODE=$MODE"; exit 1 ;;
+esac
+# Optional override of the ASH titration discretizer bias (kcal/mol); otherwise the key file value is used.
+PROPS=""
+if [ -n "${ASHBIAS:-}" ]; then PROPS="-DASH.titration.bias.magnitude=$ASHBIAS"; fi
+
+echo "Command: $FFXC $PROPS $COMMON $EXTRA ASP_penta.pdb"
+$FFXC $PROPS $COMMON $EXTRA ASP_penta.pdb > "$OUT" 2>&1
+# FFX can exit 0 after an exception; require that the last step was reached.
+grep -Eq "^STEP +$NSTEPS " "$OUT" || { echo "Final step $NSTEPS not found in $OUT"; exit 100; }
+echo "Finished: $(date)"

@@ -1,0 +1,11 @@
+#!/bin/bash
+#$ -N phafed-analyze-mass
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q UI
+#$ -pe smp 1
+#$ -l h_rt=00:30:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 -I analyze_phafed_test.py 10.0 prod/afed_m750_f5_b2.4_r1 prod/afed_m750_f5_b2.4_r2 prod/afed_m750_f5_b2.4_r3 prod/afed_m7500_f0.5_b2.4_r1 prod/afed_m7500_f0.5_b2.4_r2 prod/afed_m75000_f0.05_b2.4_r1 prod/afed_m75000_f0.05_b2.4_r2 | tee results_mass.txt

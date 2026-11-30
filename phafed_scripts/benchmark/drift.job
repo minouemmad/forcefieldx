@@ -1,0 +1,11 @@
+#!/bin/bash
+#$ -N drift
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q all.q
+#$ -pe smp 1
+#$ -l h_rt=01:00:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 -I drift_check.py runs.json drift.json > results_drift.txt 2>&1
+echo DRIFT_DONE

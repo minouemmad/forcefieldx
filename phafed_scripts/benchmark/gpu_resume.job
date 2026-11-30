@@ -1,0 +1,65 @@
+#!/bin/bash
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q UI-GPU,COE,all.q
+#$ -l gpu=true
+#$ -l ngpus=1
+#$ -pe smp 20
+#$ -l h_rt=72:00:00
+#$ -r y
+#$ -notify
+#$ -S /bin/bash
+
+# Self-resuming CPU/GPU-cycle constant-pH run (settings as gpu_test.job), safe on the pre-emptible all.q.
+# Usage: qsub -N <name> -v MODE=afed|cphmd,RUNDIR=<dir>,PH=<pH>,TARGET=<total cycles> gpu_resume.job
+#
+# Each cycle = TSTEPS of lambda + atom dynamics on the CPU, then CSTEPS of atom dynamics on the GPU, and
+# prints 100 "Titration Lambdas" lines, so completed cycles = lines / 100 summed over afed_gpu*.out.
+# Each attempt runs the cycles still missing from TARGET, continuing from ASP_penta.dyn/.esv into the next
+# afed_gpu.partNN.out. On pre-emption the job exits 99 and SGE requeues it; other failures exit 100.
+set -uo pipefail
+T=/nfsscratch/Users/maemmad/phafed_test
+TSTEPS=${TSTEPS:-1000}
+CSTEPS=${CSTEPS:-9000}
+MAX_ATTEMPTS=40
+FFXC=$T/ffx-nhc/bin/ffxc
+if [ "${MODE:-afed}" = afed ]; then LAMBDA="--phAFED --thetaFriction 0 --thetaMass 150000 --thetaTemp 1500"
+else LAMBDA="--thetaFriction 0.5 --thetaMass 5"; fi
+cd "$T/$RUNDIR" || exit 100
+
+cycles_done() { local n=0 f; for f in afed_gpu*.out; do [ -e "$f" ] && n=$((n + $(grep -c "Titration Lambdas" "$f") / 100)); done; echo $n; }
+done_c=$(cycles_done)
+n=$(ls afed_gpu*.out 2>/dev/null | wc -l)
+echo "$(date)  Host $(hostname)  GPU: ${CUDA_VISIBLE_DEVICES:-unset}  $RUNDIR: $done_c / $TARGET cycles done in $n previous attempts"
+if [ "$done_c" -ge "$TARGET" ]; then echo "Run complete."; exit 0; fi
+if [ "$n" -ge "$MAX_ATTEMPTS" ]; then echo "Too many attempts ($n); giving up."; exit 100; fi
+if [ "$done_c" -gt 0 ] && [ ! -s ASP_penta.esv ]; then echo "Missing ESV restart"; exit 100; fi
+nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv 2>/dev/null
+
+REMAIN=$((TARGET - done_c))
+OUT=afed_gpu.out
+[ "$n" -gt 0 ] && OUT=$(printf "afed_gpu.part%02d.out" $((n + 1)))
+CMD="$FFXC -Dpj.nt=$NSLOTS -Dplatform=OMM test.PhDynamics --mdE OpenMM --pH ${PH:-3.44} -i Stochastic -b Adiabatic \
+ --cycles $REMAIN --titrationSteps $TSTEPS --coordinateSteps $CSTEPS -r 0.1 --titrationReport 0.01 --dt 1.0 -w 10.0 \
+ $LAMBDA ASP_penta.pdb"
+
+preempted() {
+  echo "$(date)  Signal received (pre-emption); requeueing."
+  [ -n "${PID:-}" ] && kill -TERM "$PID" 2>/dev/null && wait "$PID" 2>/dev/null
+  exit 99
+}
+trap preempted TERM USR1 USR2
+
+echo "Command: $CMD  > $OUT"
+$CMD > "$OUT" 2>&1 &
+PID=$!
+wait $PID
+status=$?
+trap - TERM USR1 USR2
+
+new=$(($(grep -c "Titration Lambdas" "$OUT") / 100))
+if [ "$new" -ge "$REMAIN" ]; then echo "$(date)  Run complete: $((done_c + new)) / $TARGET cycles."; exit 0; fi
+if [ "$new" -gt 0 ]; then echo "$(date)  ffxc exited ($status) after $new cycles; requeueing."; exit 99; fi
+echo "$(date)  ffxc exited ($status) without progress; see $OUT"
+exit 100

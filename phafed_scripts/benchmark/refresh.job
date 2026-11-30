@@ -1,0 +1,25 @@
+#!/bin/bash
+#$ -N refresh
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q all.q
+#$ -pe smp 1
+#$ -l h_rt=03:00:00
+#$ -S /bin/bash
+#$ -r y
+# Re-extract every run, regenerate the paper-style figures, rebuild the plain deck, copy to permanent storage.
+set -e
+cd /nfsscratch/Users/maemmad/phafed_test
+[ -f deck/data_update.json ] && mv deck/data_update.json deck/data_update_prev.json
+python3 -I extract.py runs.json
+python3 -I status.py runs.json deck/data_update.json "$(date '+%b %-d %H:%M')"
+python3 -I figs_paper.py runs.json deck 3000
+python3 -I figs_extra.py runs.json deck
+python3 -I scan_summary.py runs.json deck 200 || true
+cd deck
+python3 make_deck_basic.py . pHAFED_progress.pptx "$(date '+%B %-d, %Y')"
+python3 check_layout.py pHAFED_progress.pptx
+D=/Dedicated/schnieders/maemmad/pHAFED/progress_deck
+cp pHAFED_progress.pptx fig_*.png figs_summary.json extras_summary.json scan_summary.json data_update.json data_update_prev.json repex_ref.json repex_ref_glu.json $D/ && cp ../runs.json $D/
+cp ../extract.py ../figs_paper.py ../figs_extra.py ../scan_summary.py ../status.py make_deck_basic.py ../refresh.job $D/scripts/
+echo REFRESH_DONE

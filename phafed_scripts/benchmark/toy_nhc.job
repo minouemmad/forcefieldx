@@ -1,0 +1,11 @@
+#!/bin/bash
+#$ -N phafed-toy-nhc
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q UI
+#$ -pe smp 1
+#$ -l h_rt=02:00:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 -I toy_nhc.py | tee results_toy_nhc.txt

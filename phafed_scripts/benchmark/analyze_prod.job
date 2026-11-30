@@ -1,0 +1,11 @@
+#!/bin/bash
+#$ -N phafed-analyze-prod
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q UI
+#$ -pe smp 1
+#$ -l h_rt=00:30:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 -I analyze_phafed_test.py 10.0 prod/afed_m750_f5_b2.4_r1 prod/afed_m750_f5_b2.4_r2 prod/afed_m750_f5_b2.4_r3 prod/cphmd_b2.4_r1 prod/cphmd_b2.4_r2 prod/cphmd_b2.4_r3 | tee results_prod.txt

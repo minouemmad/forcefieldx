@@ -1,0 +1,14 @@
+#!/bin/bash
+#$ -N final
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q all.q
+#$ -pe smp 1
+#$ -l h_rt=04:00:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 -I extract.py runs.json > logs/extract_final.log 2>&1
+python3 -I drift_check.py runs.json drift.json > results_drift_final.txt 2>&1
+python3 -I status.py runs.json status_final.json "$(date '+%b %-d %H:%M')" > logs/status_final.log 2>&1
+python3 -I reweight_fit.py 50 298 > results_reweight_final.txt 2>&1
+echo FINAL_DONE

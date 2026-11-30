@@ -1,0 +1,14 @@
+#!/bin/bash
+#$ -N checks
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q all.q
+#$ -pe smp 1
+#$ -l h_rt=02:00:00
+#$ -S /bin/bash
+#$ -r y
+# Analysis-only checks: reweighted (298 K) titration fits and kinetic temperature of the titrating side chain.
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 -I reweight_fit.py 50 298 > results_reweight_fit.txt 2>&1
+python3 -I heat_check.py > results_heat.txt 2>&1
+echo CHECKS_DONE

@@ -1,0 +1,16 @@
+#!/bin/bash
+#$ -N conftemp
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q all.q
+#$ -pe smp 1
+#$ -l h_rt=02:00:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+{
+echo "== pH-AFED m150000, 1500 K (Nose-Hoover chain), pH 3.44"
+python3 -I config_temp.py 10 prod/afed_nhc_m150000_T1500_t0.5_b2.4_r1 prod/afed_nhc_m150000_T1500_t0.5_b2.4_r2 prod/afed_nhc_m150000_T1500_t0.5_b2.4_r3 prod/afed_nhc_m150000_T1500_t0.5_b2.4_r4
+echo; echo "== lighter lambda, 750 K (diagnostic runs)"
+python3 -I config_temp.py 10 prod/diag_nhc_m750 prod/diag_m7500_f5
+echo CONFTEMP_DONE
+} > results_config_temp.txt 2>&1

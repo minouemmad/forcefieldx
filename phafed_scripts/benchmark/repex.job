@@ -1,0 +1,32 @@
+#!/bin/bash
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q MS
+#$ -l gpu=true
+#$ -l ngpus=8
+#$ -pe smp 80
+#$ -l h_rt=240:00:00
+#$ -S /bin/bash
+#$ -N repexCpHMD
+
+# CpHMD pH replica exchange with our FFX build, same protocol as the pKa 4.03 reference
+# (pHAFED/ASP/repex/RE-CPHMD.job): 8 pH rungs (pH.Windows in the key), cycles of 1000 CPU
+# titration steps + 9000 GPU coordinate steps. All rungs start from the 750K/3 structure at
+# lambda 0.5, as our fixed-pH CpHMD and pH-AFED runs do. Not self-resuming (MS does not pre-empt).
+set -uo pipefail
+T=/nfsscratch/Users/maemmad/phafed_test
+FFXC=$T/ffx-clean/bin/ffxc
+RUNDIR=${RUNDIR:-prod/repex_cphmd_b2.4}
+CYCLES=${CYCLES:-1000}
+NT=$((NSLOTS / 8))
+cd "$T/$RUNDIR" || exit 100
+echo "$(date)  Host $(hostname)  GPUs ${CUDA_VISIBLE_DEVICES:-unset}  $NSLOTS slots, 8 ranks x $NT threads, $CYCLES cycles"
+$FFXC Scheduler -p $NT > scheduler.log 2>&1 &
+sleep 30
+$FFXC -Dpj.nn=8 -Dpj.nt=$NT -DnumCudaDevices=8 -Dplatform=OMM test.PhDynamics --mdE OpenMM -i stochastic -x \
+  --cycles $CYCLES --titrationSteps 1000 --coordinateSteps 9000 -F xyz --initDynamics 1 ASP_penta.pdb > repex.out 2>&1
+status=$?
+echo "$(date)  ffxc exited ($status)"
+kill %1 2>/dev/null
+exit $status

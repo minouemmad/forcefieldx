@@ -1,0 +1,14 @@
+#!/bin/bash
+#$ -N clean_pka
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/clean/analysis/
+#$ -q all.q
+#$ -pe smp 1
+#$ -l h_rt=02:00:00
+#$ -wd /nfsscratch/Users/maemmad/phafed_test/clean/analysis
+# Convergence/pKa analysis of the clean set; keeps a timestamped copy of each result.
+cd /nfsscratch/Users/maemmad/phafed_test/clean/analysis
+mkdir -p history
+python3 -I clean_pka.py /nfsscratch/Users/maemmad/phafed_test/clean 0.2 pka_d0.2.json 5.0 > pka_d0.2.txt 2>&1
+ts=$(date +%Y%m%d_%H%M); cp pka_d0.2.json history/pka_$ts.json; cp pka_d0.2.txt history/pka_$ts.txt
+echo PKA_DONE

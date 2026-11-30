@@ -1,0 +1,10 @@
+#!/bin/bash
+#$ -N repexglu
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q all.q
+#$ -pe smp 1
+#$ -l h_rt=01:00:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 -I repex_ref.py deck/repex_ref_glu.json /Dedicated/schnieders/andthiel/cphmd/GLU/repex-penta 1,2,3,4,5 && echo REPEXGLU_DONE

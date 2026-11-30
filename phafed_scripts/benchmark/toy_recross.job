@@ -1,0 +1,11 @@
+#!/bin/bash
+#$ -N phafed-toy-recross
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q UI
+#$ -pe smp 1
+#$ -l h_rt=03:00:00
+#$ -S /bin/bash
+cd /nfsscratch/Users/maemmad/phafed_test
+python3 -I recross.py toy | tee results_toy_recross.txt

@@ -1,0 +1,22 @@
+#!/bin/bash
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q all.q
+#$ -pe smp 40
+#$ -l h_rt=04:00:00
+#$ -S /bin/bash
+#$ -N repexAFEDtest
+
+# Functional test of pH-REX with pH-AFED lambdas: 4 pH rungs, CPU dynamics, 20 short exchange cycles.
+set -uo pipefail
+T=/nfsscratch/Users/maemmad/phafed_test
+FFXC=$T/ffx-nhcrex/bin/ffxc
+cd "$T/prod/repex_afed_test" || exit 100
+$FFXC Scheduler -p 10 > scheduler.log 2>&1 &
+sleep 30
+$FFXC -Dpj.nn=4 -Dpj.nt=10 test.PhDynamics -i stochastic -x --pH 3.94 --phAFED --thetaFriction 0 \
+  --thetaMass 150000 --thetaTemp 1500 -F xyz --rs 200 -n 4000 -w 0.01 ASP_penta.pdb > repex.out 2>&1
+status=$?
+kill %1 2>/dev/null
+exit $status

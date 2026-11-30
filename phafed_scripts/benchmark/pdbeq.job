@@ -1,0 +1,18 @@
+#!/bin/bash
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q UI-GPU,COE,all.q
+#$ -l gpu=true
+#$ -l ngpus=1
+#$ -pe smp 10
+#$ -l h_rt=24:00:00
+#$ -r y
+#$ -S /bin/bash
+# Equilibrate the original PDB at fixed titration/tautomer state (random tautomer, protonation guessed from pH),
+# 10 cycles x 50000 steps = 500 ps on the GPU, as in maemmad/pHAFED/ASP/750K/*/equil.job.
+# Usage: qsub -N <name> -l h='!argon-itf-bx53-01*&!argon-itf-bx53-02*' -v RUNDIR=<dir>,PH=<pH>,SYS=ASP_penta pdbeq.job
+cd /nfsscratch/Users/maemmad/phafed_test/$RUNDIR || exit 100
+rm -f ${SYS}.dyn
+/nfsscratch/Users/maemmad/phafed_test/ffx-nhc/bin/ffxc test.PhDynamics -Dplatform=OMM --mdE OpenMM --cycles 10 --titrationSteps 1 --coordinateSteps 50000 -Dguess.titration.state=true -Dlambda.tautomer.initial=$((RANDOM % 2)) -Dfix.titration.lambda=true -Dfix.tautomer.lambda=true -i Stochastic --dt 1.0 --pH $PH ${SYS}.pdb > equil.out 2>&1
+[ -s ${SYS}.dyn ] && grep -q "Wrote\|cycle" equil.out && echo EQUIL_DONE || exit 100

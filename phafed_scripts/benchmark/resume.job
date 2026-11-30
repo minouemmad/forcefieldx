@@ -1,0 +1,80 @@
+#!/bin/bash
+#$ -V
+#$ -j y
+#$ -o /nfsscratch/Users/maemmad/phafed_test/logs/
+#$ -q all.q
+#$ -pe smp 40
+#$ -r y
+#$ -notify
+#$ -S /bin/bash
+
+# Self-resuming constant-pH run for the pre-emptible all.q.
+# Usage: qsub -N <name> -v MODE=afed|cphmd,RUNDIR=<dir>,TOTAL=<steps>[,MASS=..,FRIC=..,TTEMP=..,PH=..] resume.job
+#
+# Each attempt writes <mode>.partNN.out and continues from $SYS.dyn/.esv (SYS defaults to ASP_penta) (FFX writes both
+# every 1 ps, atomically). Steps completed in an attempt = step of its last restart write, so a
+# pre-empted attempt loses at most 1 ps. On SIGTERM/SIGUSR2 (pre-emption, -notify) the job exits 99,
+# which makes SGE requeue it; any other failure exits 100 (error state, needs a look).
+set -uo pipefail
+SYS=${SYS:-ASP_penta}
+T=/nfsscratch/Users/maemmad/phafed_test
+FFXDIR=$T/${FFXDIR:-ffx-fixed}
+FFXC=$FFXDIR/bin/ffxc
+RESTART_STEPS=1000   # FFX default restart interval (1 ps) at dt = 1 fs
+MAX_ATTEMPTS=40
+cd "$T/$RUNDIR" || exit 100
+
+unzip -p "$FFXDIR/lib/ffx-algorithms-1.0.0.jar" ffx/algorithms/dynamics/MolecularDynamics.class \
+  | grep -ac "Lambda Langevin integrators set to" >/dev/null || { echo "Fixed FFX build not found"; exit 100; }
+if grep -Eq "^esv.thermostat +nhc" $SYS.key; then
+  unzip -p "$FFXDIR/lib/ffx-algorithms-1.0.0.jar" ffx/algorithms/dynamics/MolecularDynamics.class \
+    | grep -ac "Nose-Hoover chain" >/dev/null || { echo "esv.thermostat nhc needs the NHC build ($FFXDIR)"; exit 100; }
+fi
+
+# Steps completed by one attempt: the STEP line at its last "Wrote PhDynamics restart", rounded to
+# the restart interval (the STEP line may be printed just before or after the write).
+part_done() {
+  awk -v r=$RESTART_STEPS '/^STEP /{s=$2} /Wrote PhDynamics restart file/{d=s}
+       END{printf "%d\n", (d == "" ? 0 : int((d + r/2) / r) * r)}' "$1"
+}
+done_steps=0; n=0
+for f in $(ls $MODE.part*.out 2>/dev/null | sort); do
+  done_steps=$((done_steps + $(part_done "$f"))); n=$((n + 1))
+done
+echo "$(date)  Host $(hostname)  $RUNDIR: $done_steps / $TOTAL steps done in $n previous attempts"
+if [ "$done_steps" -ge "$TOTAL" ]; then echo "Run complete."; exit 0; fi
+if [ "$n" -ge "$MAX_ATTEMPTS" ]; then echo "Too many attempts ($n); giving up."; exit 100; fi
+if [ "$done_steps" -gt 0 ] && [ ! -s $SYS.esv ]; then echo "Missing ESV restart"; exit 100; fi
+
+REMAIN=$((TOTAL - done_steps))
+OUT=$(printf "%s.part%02d.out" "$MODE" $((n + 1)))
+COMMON="-Dpj.nt=$NSLOTS test.PhDynamics --pH ${PH:-3.44} -i Stochastic -b Adiabatic -n $REMAIN -r 0.1 --titrationReport 0.01 --dt 1.0 -w 10.0"
+case "$MODE" in
+  afed)  EXTRA="--phAFED --thetaFriction ${FRIC:-5} --thetaMass ${MASS:-750} --thetaTemp ${TTEMP:-750}" ;;
+  cphmd) EXTRA="--thetaFriction ${FRIC:-0.5} --thetaMass ${MASS:-5}" ;;
+  *) echo "Unknown MODE=$MODE"; exit 100 ;;
+esac
+
+preempted() {
+  echo "$(date)  Signal received (pre-emption); requeueing."
+  [ -n "${PID:-}" ] && kill -TERM "$PID" 2>/dev/null && wait "$PID" 2>/dev/null
+  exit 99
+}
+trap preempted TERM USR1 USR2
+
+echo "Command: $FFXC $COMMON $EXTRA $SYS.pdb  > $OUT"
+$FFXC $COMMON $EXTRA $SYS.pdb > "$OUT" 2>&1 &
+PID=$!
+wait $PID
+status=$?
+trap - TERM USR1 USR2
+
+new=$(part_done "$OUT")
+if [ "$new" -ge "$REMAIN" ] && grep -Eq "^STEP +$REMAIN " "$OUT"; then
+  echo "$(date)  Run complete: $((done_steps + new)) / $TOTAL steps."
+  exit 0
+fi
+# Killed without a catchable signal (e.g. node loss) but progress was made: requeue.
+if [ "$new" -gt 0 ]; then echo "$(date)  ffxc exited ($status) after $new steps; requeueing."; exit 99; fi
+echo "$(date)  ffxc exited ($status) without progress; see $OUT"
+exit 100

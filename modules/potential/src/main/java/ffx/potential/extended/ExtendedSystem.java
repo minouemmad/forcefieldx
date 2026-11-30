@@ -311,6 +311,14 @@ public class ExtendedSystem implements Potential {
      */
     private double thetaTemp = currentTemperature;
     /**
+     * pH-AFED temperature of the tautomer lambdas (esv.tautomer.temperature); 0 = same as thetaTemp.
+     */
+    private double tautomerTemp = 0.0;
+    /**
+     * pH-AFED mass of the tautomer lambdas (esv.tautomer.mass); 0 = same as thetaMass.
+     */
+    private double tautomerMass = 0.0;
+    /**
      * Construct extended system with the provided configuration.
      *
      * @param mola a {@link MolecularAssembly} object.
@@ -411,7 +419,9 @@ public class ExtendedSystem implements Potential {
 
         if (phAFED) {
             thetaTemp = properties.getDouble("esv.temperature", 3000.0);
-            thetaMass = properties.getDouble("esv.mass", 500.0); 
+            tautomerTemp = properties.getDouble("esv.tautomer.temperature", 0.0);
+            tautomerMass = properties.getDouble("esv.tautomer.mass", 0.0);
+            thetaMass = properties.getDouble("esv.mass", 500.0);
             thetaFriction = properties.getDouble("esv.friction", 20.0);
             
             // Keep the same discretizer bias magnitude for now
@@ -597,8 +607,12 @@ public class ExtendedSystem implements Potential {
             esvStates = new SystemState[nESVs];
             for (int i = 0; i < nESVs; i++) {
                 esvStates[i] = new SystemState(1);
-                esvStates[i].setMass(new double[]{thetaMass});
-                double initLambda = (i < nTitr) ? initialTitrationLambda : initialTautomerLambda;
+                esvStates[i].setMass(new double[]{getThetaMass(i)});
+                // Titration lambdas honor guess.titration.state / esv.special.residues.* (as in the original
+                // CpHMD implementation); tautomer lambdas start at lambda.tautomer.initial.
+                double initLambda = (i < nTitr)
+                        ? initialTitrationState(extendedResidueList.get(i), initialTitrationLambda, guessTitrState)
+                        : initialTautomerLambda;
                 initializeThetaArrays(i, initLambda);
             }
         } else {
@@ -609,7 +623,11 @@ public class ExtendedSystem implements Potential {
             esvStates[0].setMass(masses);
             // Initialize each component i inside the single SystemState.
             for (int i = 0; i < nESVs; i++) {
-                double initLambda = (i < nTitr) ? initialTitrationLambda : initialTautomerLambda;
+                // Titration lambdas honor guess.titration.state / esv.special.residues.* (as in the original
+                // CpHMD implementation); tautomer lambdas start at lambda.tautomer.initial.
+                double initLambda = (i < nTitr)
+                        ? initialTitrationState(extendedResidueList.get(i), initialTitrationLambda, guessTitrState)
+                        : initialTautomerLambda;
                 initializeThetaArrays(i, initLambda);
             }
         }
@@ -734,12 +752,12 @@ public class ExtendedSystem implements Potential {
         // Assign a Maxwell–Boltzmann distributed velocity.
         Random random = new Random();
         
-        thetaVelocity[comp] = random.nextGaussian() * sqrt(kB * thetaTemp / thetaMass);
+        thetaVelocity[comp] = random.nextGaussian() * sqrt(kB * getThetaTemp(index) / getThetaMass(index));
     
         // Compute acceleration based on derivative of U with respect to lambda.
         double dUdL = getDerivatives()[index];
         double dUdTheta = dUdL * Math.sin(2 * thetaPosition[comp]);
-        thetaAccel[comp] = -Constants.KCAL_TO_GRAM_ANG2_PER_PS2 * dUdTheta / thetaMass;
+        thetaAccel[comp] = -Constants.KCAL_TO_GRAM_ANG2_PER_PS2 * dUdTheta / getThetaMass(index);
     
     }
     
@@ -1585,6 +1603,20 @@ public class ExtendedSystem implements Potential {
 
     public double getThetaTemp() {
         return thetaTemp;
+    }
+
+    /**
+     * Mass of ESV i: tautomer lambdas (i >= nTitr) use esv.tautomer.mass when set.
+     */
+    public double getThetaMass(int i) {
+        return (i >= nTitr && tautomerMass > 0.0) ? tautomerMass : thetaMass;
+    }
+
+    /**
+     * Temperature of ESV i: tautomer lambdas (i >= nTitr) use esv.tautomer.temperature when set.
+     */
+    public double getThetaTemp(int i) {
+        return (i >= nTitr && tautomerTemp > 0.0) ? tautomerTemp : thetaTemp;
     }
 
     public void setThetaTemp(double thetaTemp) {

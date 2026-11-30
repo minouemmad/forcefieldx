@@ -160,18 +160,21 @@ public class MolecularDynamics implements Runnable, Terminatable {
             logger.info(format("\n pH-AFED Initialization:"));
             logger.info(format(" Setting up %d lambda thermostats at %.2f K", 
                 esvThermostats.length, thetaTemp));
-            for (Adiabatic t : esvThermostats) {
-                t.setTargetTemperature(thetaTemp);
-            }
             // The lambda temperature is set by the Stochastic integrators, not the Adiabatic thermostats.
-            for (Stochastic s : esvIntegrators) {
-                s.setTemperature(thetaTemp);
+            for (int i = 0; i < esvThermostats.length; i++) {
+                esvThermostats[i].setTargetTemperature(esv.getThetaTemp(i));
+                esvIntegrators.get(i).setTemperature(esv.getThetaTemp(i));
             }
             logger.info(format(" Lambda Langevin integrators set to %.2f K", thetaTemp));
+            int last = esvThermostats.length - 1;
+            if (esv.getThetaTemp(last) != thetaTemp || esv.getThetaMass(last) != esv.getThetaMass()) {
+                logger.info(format(" Tautomer lambdas set to %.2f K, mass %.2f amu", esv.getThetaTemp(last),
+                    esv.getThetaMass(last)));
+            }
             double thetaMass = esv.getThetaMass();
             logger.info(format(" Lambda masses set to %.2f amu", thetaMass));
-            for (SystemState state : esvStates) {
-                state.setMass(new double[]{thetaMass});
+            for (int i = 0; i < esvStates.length; i++) {
+                esvStates[i].setMass(new double[]{esv.getThetaMass(i)});
             }
         } else {
             double mdTemp = thermostat.getTargetTemperature();
@@ -651,7 +654,7 @@ public class MolecularDynamics implements Runnable, Terminatable {
           lambdaTemperatureStats[i] = new RunningStatistics();
 
            // Each pH-AFED SystemState holds 1 variable.
-           esvStates[i].setMass(new double[]{thetaMass});            
+           esvStates[i].setMass(new double[]{esvSystem.getThetaMass(i)});
            double friction = (frictions != null && i < frictions.length) ? frictions[i] : 0.0;
            if (useNHC) {
              // Without friction the Stochastic integrator reduces to velocity Verlet.
@@ -659,7 +662,7 @@ public class MolecularDynamics implements Runnable, Terminatable {
            }
 
             Stochastic integrator = new Stochastic(friction, esvStates[i]);
-            integrator.setTemperature(esvSystem.getThetaTemp());
+            integrator.setTemperature(esvSystem.getThetaTemp(i));
             if (properties.containsKey("randomseed")) {
                 // A distinct seed per lambda, so their noise is uncorrelated.
                 integrator.setRandomSeed(properties.getInt("randomseed", 0) + 1 + i);
@@ -671,7 +674,7 @@ public class MolecularDynamics implements Runnable, Terminatable {
             logger.info(String.format(
               "pH-AFED ESV[%d]: Residue=%s Mass=%.4f Friction=%.4f",
               i, esvSystem.getResidues().get(i),
-              thetaMass, friction));
+              esvSystem.getThetaMass(i), friction));
           
         }
 
@@ -1308,7 +1311,7 @@ public class MolecularDynamics implements Runnable, Terminatable {
     double[] v = esvStates[i].v();
     double[] xi = esvNHC[i];
     int n = xi.length;
-    double kT = kB * esvSystem.getThetaTemp();
+    double kT = kB * esvSystem.getThetaTemp(i);
     double Q = kT * esvNHCTau * esvNHCTau;
     for (int j = 0; j < NHC_STEPS; j++) {
       for (double w : SUZUKI_YOSHIDA) {

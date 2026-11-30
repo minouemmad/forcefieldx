@@ -13,6 +13,55 @@ Please see the Force Field X [website](http://ffx.biochem.uiowa.edu) for more de
 
 ---
 
+## pH-AFED branch
+
+This branch adds constant-pH adiabatic free energy dynamics (pH-AFED; Hong et al., 2024) to the
+AMOEBA constant-pH molecular dynamics (CpHMD) implementation in Force Field X (Thiel et al., 2024).
+
+### Method
+
+In AMOEBA CpHMD each titratable residue carries a continuous titration variable λ (λ = sin²θ, with
+θ a fictitious particle propagated alongside the atoms) and, where applicable, a tautomer variable.
+All λ particles are light (mass ~5 amu) and thermalized at the physical temperature, so a protonation
+change has to cross the λ barrier at room temperature.
+
+pH-AFED decouples the λ particles from the atoms adiabatically: each λ is given a large mass, so it
+moves slowly relative to the atoms, and its own thermostat at a much higher temperature T_λ. The
+atoms remain at the physical temperature T and stay equilibrated to each λ value, while λ samples
+the protonation free-energy surface at T_λ and crosses between protonated and deprotonated states
+far more often. Because λ is adiabatically separated, its distribution at T_λ relates to the
+physical one by P_T(λ) ∝ P_Tλ(λ)^(T_λ/T), so populations and pKa values can be recovered at the
+physical temperature.
+
+### Changes to the CpHMD implementation
+
+- **One state per λ.** `ExtendedSystem` holds a separate `SystemState`, mass and integrator for every
+  extended variable instead of a single shared state, so each λ can have its own mass,
+  temperature and thermostat (`MolecularDynamics`).
+- **Hot, heavy titration λ.** `--phAFED` (or `phAFED true` in the key file) with `--thetaTemp`,
+  `--thetaMass`, `--thetaFriction` / keys `esv.temperature`, `esv.mass`, `esv.friction`; initial
+  λ velocities are drawn at T_λ.
+- **Nosé–Hoover chain thermostat on each λ** (`esv.thermostat nhc`, `esv.nhc.tau`), as in the GROMACS
+  implementation, applied for dt/2 around the velocity-Verlet λ step; Langevin remains the default.
+- **Optional physical tautomer λ** (`esv.tautomer.temperature`, `esv.tautomer.mass`): tautomer
+  variables can stay at the physical temperature and CpHMD mass while titration variables are hot.
+- **pH replica exchange** weights the pH-dependent bias by 1/(k_B T_λ) when pH-AFED is on.
+- **Restarts and setup.** All λ positions, velocities and thermostat variables are written to and
+  restored from `.dyn`/`.esv` files (written atomically); initial titration states honor
+  `guess.titration.state` and `esv.special.residues.*`; `fix.titration.lambda` /
+  `fix.tautomer.lambda` are respected; λ kinetic energy is included in the energy reporting.
+
+### References
+
+- R. S. Hong, B. D. Alagbe, A. Mattei, A. Y. Sheikh, M. E. Tuckerman. Enhanced and Efficient
+  Predictions of Dynamic Ionization through Constant-pH Adiabatic Free Energy Dynamics.
+  *J. Chem. Theory Comput.* **2024**, 20, 10010–10021. https://doi.org/10.1021/acs.jctc.4c00704
+- A. C. Thiel, M. J. Speranza, S. Jadhav, L. L. Stevens, D. K. Unruh, P. Ren, J. W. Ponder, J. Shen,
+  M. J. Schnieders. Constant-pH Simulations with the Polarizable Atomic Multipole AMOEBA Force Field.
+  *J. Chem. Theory Comput.* **2024**, 20, 2921–2933. https://doi.org/10.1021/acs.jctc.3c01180
+
+---
+
 ## Use Binder to Try Force Field X Online
 
 ### With Java

@@ -163,6 +163,10 @@ public class PhReplicaExchange implements Terminatable {
       pH2Rank[i] = i;
     }
     extendedSystem.setConstantPh(pHScale[rank]);
+    if (extendedSystem.isPhAFED()) {
+      logger.info(String.format(" pH-AFED replica exchange: exchange weights use lambda temperature %.1f K.",
+              extendedSystem.getThetaTemp()));
+    }
 
     random = new Random();
     random.setSeed(0);
@@ -611,7 +615,10 @@ public class PhReplicaExchange implements Terminatable {
     pHA = parameters[rankA][0];
     pHB = parameters[rankB][0];
 
-    beta = KCAL_TO_GRAM_ANG2_PER_PS2 / (temp * kB);
+    // With pH-AFED the lambda particles are sampled at the fictitious temperature, so the pH-dependent
+    // bias is weighted by 1/(kB*thetaTemp) rather than by the system temperature.
+    double lambdaTemp = extendedSystem.isPhAFED() ? extendedSystem.getThetaTemp() : temp;
+    beta = KCAL_TO_GRAM_ANG2_PER_PS2 / (lambdaTemp * kB);
 
     acidostatA = parameters[rankA][acidAIndex];
     acidostatB = parameters[rankB][acidBIndex];

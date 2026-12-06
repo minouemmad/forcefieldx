@@ -38,7 +38,6 @@
 package ffx.algorithms.commands.test;
 
 import ffx.algorithms.cli.AlgorithmsCommand;
-import ffx.numerics.Potential;
 import ffx.numerics.math.RunningStatistics;
 import ffx.numerics.math.SummaryStatistics;
 import ffx.potential.ForceFieldEnergy;
@@ -53,6 +52,7 @@ import picocli.CommandLine.Parameters;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 import static ffx.numerics.estimator.EstimateBootstrapper.getBootstrapIndices;
@@ -91,6 +91,10 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
           description = "Specified residues are set to discrete state when doing analysis.")
   private double discreteState = 0.0;
 
+  @Option(names = {"--chain", "--ch"}, paramLabel = " ", defaultValue = "A",
+    description = "Single character chain name (default is 'A').")
+  private Character chain = 'A';
+
   @Option(names = {"--bootstrapIter"}, paramLabel = "100000", defaultValue = "100000",
           description = "Number of bootstrap iterations. Set -1 for no bootstrapping.")
   private int bootstrapIter;
@@ -108,8 +112,8 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
   private String filename;
 
   private ForceFieldEnergy forceFieldEnergy;
-  private ArrayList<Double>[][] oneZeroDeltaLists;
-  private ArrayList<Double>[][] tautomerOneZeroDeltaList;
+  private List<List<ArrayList<Double>>> oneZeroDeltaLists;
+  private List<List<ArrayList<Double>>> tautomerOneZeroDeltaList;
   private int numESVs;
   private int numTautomerESVs;
 
@@ -137,7 +141,6 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
   }
 
   @Override
-  @SuppressWarnings("unchecked")
   public RaoBlackwellEstimator run() {
 
     if (!init()) {
@@ -182,9 +185,9 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
       logger.severe(" Multiple special residues were identified in the key file. " +
               "Only one can be specified with this algorithm.");
     } else if (esvSystem.getSpecialResidueList().size() == 1) {
-      int specialResidueNumber = esvSystem.getSpecialResidueList().get(0).intValue();
+      int specialResidueNumber = esvSystem.getSpecialResidueList().getFirst().intValue();
       for (Residue residue : esvSystem.getTitratingResidueList()) {
-        if (residue.getResidueNumber() == specialResidueNumber) {
+        if (residue.getResidueNumber() == specialResidueNumber && residue.getChainID() == chain) {
           specialResidue = residue;
         }
       }
@@ -239,9 +242,9 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
       }
     }
 
-    int[] dsResidueNums = null;
+    int[] dsResidueNums;
     Residue[] dsResidues = null;
-    if(discreteStateResidues != ""){
+    if(discreteStateResidues != null && !discreteStateResidues.isEmpty()){
       String[] discreteStateResiduesString = discreteStateResidues.split(",");
       dsResidueNums = new int[discreteStateResiduesString.length];
       dsResidues = new Residue[dsResidueNums.length];
@@ -250,7 +253,7 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
       }
       int index=0;
       for (Residue residue : esvSystem.getTitratingResidueList()) {
-        if (ArrayUtils.contains(dsResidueNums, residue.getResidueNumber())) {
+        if (ArrayUtils.contains(dsResidueNums, residue.getResidueNumber()) && residue.getChainID() == chain) {
           dsResidues[index] = residue;
           index++;
         }
@@ -261,7 +264,7 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
     if(specifiedResidues != null){
       for (int i = 0; i < esvSystem.getTitratingResidueList().size(); i++) {
         Residue residue = esvSystem.getTitratingResidueList().get(i);
-        if (ArrayUtils.contains(specifiedResidues, residue.getResidueNumber())) {
+        if (ArrayUtils.contains(specifiedResidues, residue.getResidueNumber()) && residue.getChainID() == chain) {
           onlyResidues.add(residue);
           onlyResidueIndices.add(i);
         }
@@ -279,19 +282,23 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
     // Create the oneZeroDeltaLists and tautomerOneZeroDeltaList arrays
     // Make a list for ESV's energy differences (energy evals are done at tautomer = 0 for these arrays)
     numESVs = esvSystem.getTitratingResidueList().size();
-    oneZeroDeltaLists = new ArrayList[numESVs][numberOfStates + 1];
+    oneZeroDeltaLists = new ArrayList<>(numESVs);
     for (int i = 0; i < numESVs; i++) {
+      List<ArrayList<Double>> stateDeltaLists = new ArrayList<>(numberOfStates + 1);
       for (int j = 0; j < numberOfStates + 1; j++) {
-        oneZeroDeltaLists[i][j] = new ArrayList<>();
+        stateDeltaLists.add(new ArrayList<>());
       }
+      oneZeroDeltaLists.add(stateDeltaLists);
     }
     // Make a list for tautomerizing ESV's energy differences (energy evals are done at tautomer = 1 for these arrays)
     numTautomerESVs = esvSystem.getTautomerizingResidueList().size();
-    tautomerOneZeroDeltaList = new ArrayList[numTautomerESVs][numberOfStates + 1];
+    tautomerOneZeroDeltaList = new ArrayList<>(numTautomerESVs);
     for (int i = 0; i < numTautomerESVs; i++) {
+      List<ArrayList<Double>> stateDeltaLists = new ArrayList<>(numberOfStates + 1);
       for (int j = 0; j < numberOfStates + 1; j++) {
-        tautomerOneZeroDeltaList[i][j] = new ArrayList<>();
+        stateDeltaLists.add(new ArrayList<>());
       }
+      tautomerOneZeroDeltaList.add(stateDeltaLists);
     }
 
     // Set up the XPHFilter
@@ -307,7 +314,7 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
     // Set up the force field energy and extended system
     esvSystem.setFixedTitrationState(true);
     esvSystem.setFixedTautomerState(true);
-    ((ForceFieldEnergy) forceFieldEnergy).attachExtendedSystem(esvSystem);
+    forceFieldEnergy.attachExtendedSystem(esvSystem);
     logger.info(format(" Attached extended system with %d residues.", numESVs));
 
     // Read in first energy snapshot
@@ -367,14 +374,14 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
           }
 
           // Evaluate energy (regular Rao-Blackwell if no special residue is found)
-          ArrayList<Double> results = getZeroOneDeltas(i, esvSystem, (ForceFieldEnergy) forceFieldEnergy, x);
+          ArrayList<Double> results = getZeroOneDeltas(i, esvSystem, forceFieldEnergy, x);
 
           Residue res = esvSystem.getTitratingResidueList().get(i);
           if(esvSystem.isTautomer(res)){
-            tautomerOneZeroDeltaList[esvSystem.getTautomerizingResidueList().indexOf(res)][j].add(results.get(0));
-            oneZeroDeltaLists[i][j].add(results.get(1));
+            tautomerOneZeroDeltaList.get(esvSystem.getTautomerizingResidueList().indexOf(res)).get(j).add(results.get(0));
+            oneZeroDeltaLists.get(i).get(j).add(results.get(1));
           } else{
-            oneZeroDeltaLists[i][j].add(results.get(0));
+            oneZeroDeltaLists.get(i).get(j).add(results.getFirst());
           }
         }
 
@@ -406,14 +413,14 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
             logger.info("  Performing RBE without bootstrap. Ignore standard deviation values.");
           }
           for (int j = 0; j < numberOfStates; j++) {
-            double[] bootstrapMeanStd = RBE(oneZeroDeltaLists[i][j], bootstrap, bootstrapIter);
+            double[] bootstrapMeanStd = RBE(oneZeroDeltaLists.get(i).get(j), bootstrap, bootstrapIter);
             energyLists[i][j] = bootstrapMeanStd[0];
             if (bootstrap) {
               energyStdLists[i][j] = bootstrapMeanStd[1];
             }
 
             if (esvSystem.getTautomerizingResidueList().contains(res)) {
-              bootstrapMeanStd = RBE(tautomerOneZeroDeltaList[esvSystem.getTautomerizingResidueList().indexOf(res)][j],
+              bootstrapMeanStd = RBE(tautomerOneZeroDeltaList.get(esvSystem.getTautomerizingResidueList().indexOf(res)).get(j),
                       bootstrap, bootstrapIter);
               tautomerEnergyLists[tautomerCount][j] = bootstrapMeanStd[0];
               if (bootstrap) {
@@ -487,9 +494,9 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
     ArrayList<Double> denominator = new ArrayList<>();
     denominator.ensureCapacity(index.length);
 
-    for(int i = 0; i < index.length; i++) {
-      numerator.add(num.get(index[i]));
-      denominator.add(denom.get(index[i]));
+    for (int j : index) {
+      numerator.add(num.get(j));
+      denominator.add(denom.get(j));
     }
 
     return -(1.0 / beta) * Math.log(average(numerator) / average(denominator));
@@ -503,7 +510,7 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
     logger.info("\n Rao-Blackwell Estimator Results: ");
     ArrayList<String> line = new ArrayList<>();
     if(specialResidue != null){
-      logger.info(" Special Residue: " + specialResidue.toString());
+      logger.info(" Special Residue: " + specialResidue);
       if(esvSystem.isTautomer(specialResidue)){
         logger.info(format("  %-10s %-10s %-23s %-28s %-28s %-28s", "Residue", "Tautomer", "DeltaGTitr", "DeltaG-SpecialRes=(" + states[0][0] + "," + states[0][1] + ")", "DeltaG-SpecialRes=(" + states[1][0] + "," + states[1][1] + ")", "DeltaG-SpecialRes=(" + states[2][0] + "," + states[2][1] + ")"));
       } else{
@@ -602,7 +609,7 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
   private static ArrayList<Double> getZeroOneDeltas(int i, ExtendedSystem esv,
                                                     ForceFieldEnergy forceFieldEnergy, double[] x)
   {
-      ArrayList<Double> deltaU = new ArrayList<Double>();
+      ArrayList<Double> deltaU = new ArrayList<>();
       Residue res = esv.getExtendedResidueList().get(i);
       double titrationState = esv.getTitrationLambda(res);
       double tautomerState = esv.getTautomerLambda(res);
@@ -647,7 +654,7 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
   }
 
   private static ArrayList<Double> mult(double a, ArrayList<Double> u) {
-        ArrayList<Double> result = new ArrayList<Double>();
+        ArrayList<Double> result = new ArrayList<>();
         for (Double d : u) {
             result.add(a * d);
         }
@@ -658,7 +665,7 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
     if (v.size() != u.size()) {
       throw new IllegalArgumentException("Vector sizes must be equal.");
     }
-    ArrayList<Double> result = new ArrayList<Double>();
+    ArrayList<Double> result = new ArrayList<>();
     for (int i = 0; i < v.size(); i++) {
       result.add(v.get(i) * u.get(i));
     }
@@ -666,7 +673,7 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
   }
 
   private static ArrayList<Double> subtract(double a, ArrayList<Double> u) {
-    ArrayList<Double> result = new ArrayList<Double>();
+    ArrayList<Double> result = new ArrayList<>();
     for (Double d : u) {
       result.add(a - d);
     }
@@ -674,7 +681,7 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
   }
 
   private static ArrayList<Double> exp(ArrayList<Double> u) {
-    ArrayList<Double> result = new ArrayList<Double>();
+    ArrayList<Double> result = new ArrayList<>();
     for (Double d : u) {
       result.add(Math.exp(d));
     }
@@ -685,7 +692,7 @@ public class RaoBlackwellEstimator extends AlgorithmsCommand {
     if (a.size() != b.size()) {
       throw new IllegalArgumentException("Vector sizes must be equal.");
     }
-    ArrayList<Double> result = new ArrayList<Double>();
+    ArrayList<Double> result = new ArrayList<>();
     for (int i = 0; i < a.size(); i++) {
       result.add(a.get(i) / b.get(i));
     }

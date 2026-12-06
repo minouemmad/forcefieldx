@@ -46,7 +46,7 @@
           <artifactId>maven-compiler-plugin</artifactId>
           <configuration>
             <compilerArgs>
-              <arg>-Xlint:all,-serial,-processing,-this-escape</arg>
+              <arg>-Xlint:all,-serial,-processing,-this-escape,-restricted</arg>
               <arg>-proc:none</arg>
               <arg>--add-modules</arg>
               <arg>jdk.incubator.vector</arg>
@@ -74,7 +74,8 @@
                 <overWriteReleases>false</overWriteReleases>
                 <overWriteSnapshots>false</overWriteSnapshots>
                 <overWriteIfNewer>true</overWriteIfNewer>
-                <silent>true</silent>
+                <excludeTypes>pom</excludeTypes>
+                <!-- silent>true</silent -->
               </configuration>
             </execution>
           </executions>
@@ -164,13 +165,6 @@
             <trimStackTrace>false</trimStackTrace>
             <argLine>--add-modules jdk.incubator.vector</argLine>
           </configuration>
-          <dependencies>
-            <dependency>
-              <artifactId>surefire-junit47</artifactId>
-              <groupId>org.apache.maven.surefire</groupId>
-              <version>${surefire.version}</version>
-            </dependency>
-          </dependencies>
           <version>${surefire.version}</version>
         </plugin>
         <plugin>
@@ -180,13 +174,6 @@
             <alwaysGenerateSurefireReport>true</alwaysGenerateSurefireReport>
             <linkXRef>true</linkXRef>
           </configuration>
-          <dependencies>
-            <dependency>
-              <artifactId>surefire-junit47</artifactId>
-              <groupId>org.apache.maven.surefire</groupId>
-              <version>${surefire.version}</version>
-            </dependency>
-          </dependencies>
           <version>${surefire.version}</version>
         </plugin>
         <plugin>
@@ -268,7 +255,7 @@
                 <!-- dependencyConvergence/ -->
                 <!-- reactorModuleConvergence/ -->
                 <requireJavaVersion>
-                  <version>[25,26.1]</version>
+                  <version>[25,27.1]</version>
                 </requireJavaVersion>
                 <requireMavenVersion>
                   <version>3.8</version>
@@ -374,23 +361,16 @@
       <plugin>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
-          <!-- Less than 1G may lead to JVM out of memory exceptions. -->
+          <!-- Less than 1G may lead to JVM out-of-memory exceptions. -->
           <!-- Jacoco agent details are within the property "jacoco.agent.ut.arg" -->
           <argLine>@{jacoco.agent.ut.arg} -Xms1G -Xmx1G -Djava.awt.headless=true -Dj3d.rend=noop --add-modules
-            jdk.incubator.vector
+            jdk.incubator.vector --enable-native-access=ALL-UNNAMED
           </argLine>
           <!-- useSystemClassLoader>false</useSystemClassLoader -->
           <excludes>
             <exclude>**/ParentEnergyTest</exclude>
           </excludes>
         </configuration>
-        <dependencies>
-          <dependency>
-            <artifactId>surefire-junit47</artifactId>
-            <groupId>org.apache.maven.surefire</groupId>
-            <version>${surefire.version}</version>
-          </dependency>
-        </dependencies>
       </plugin>
       <!-- plugin>
           <artifactId>maven-pdf-plugin</artifactId>
@@ -731,6 +711,12 @@
       <artifactId>python-embedding</artifactId>
       <version>${graal.version}</version>
     </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-nop</artifactId>
+      <version>${slf4j.version}</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
   <description>Polyglot Software for Molecular Biophysics</description>
   <developers>
@@ -913,7 +899,7 @@
       <url>${snapshot.repo}</url>
     </snapshotRepository>
   </distributionManagement>
-  <groupId>edu.uiowa.eng.ffx</groupId>
+  <groupId>edu.uiowa.biochem.ffx</groupId>
   <inceptionYear>2001</inceptionYear>
   <issueManagement>
     <system>GitHub Issues</system>
@@ -1026,8 +1012,8 @@
     <appassembler.version>2.1.0</appassembler.version>
     <assembly.skipAssembly>false</assembly.skipAssembly>
     <assembly.version>3.8.0</assembly.version>
-    <biojava.version>7.2.4</biojava.version>
-    <cdk.version>2.11</cdk.version>
+    <biojava.version>7.3.0</biojava.version>
+    <cdk.version>2.13</cdk.version>
     <changes.jira.skip>true</changes.jira.skip>
     <changes.version>2.12.1</changes.version>
     <checkstyle.skip>true</checkstyle.skip>
@@ -1037,46 +1023,44 @@
     <clover.version>4.4.1</clover.version>
     <commons-beanutils.version>1.11.0</commons-beanutils.version>
     <commons-collections4.version>4.4</commons-collections4.version>
-    <commons-configuration2.version>2.13.0</commons-configuration2.version>
-    <commons-io.version>2.21.0</commons-io.version>
+    <commons-configuration2.version>2.15.1</commons-configuration2.version>
+    <commons-io.version>2.22.0</commons-io.version>
     <commons-lang3.version>3.20.0</commons-lang3.version>
     <commons-math3.version>3.6.1</commons-math3.version>
     <commons-text.version>1.15.0</commons-text.version>
     <!-- Control the source version -->
     <compileVersion>25</compileVersion>
-    <compiler.version>3.15.0</compiler.version>
-    <dependency.version>3.10.0</dependency.version>
+    <compiler.version>3.16.0</compiler.version>
+    <dependency.version>3.11.0</dependency.version>
     <dependencyDetails>false</dependencyDetails>
-    <deploy.version>3.1.4</deploy.version>
-    <enforcer.version>3.6.2</enforcer.version>
-    <exec.version>3.6.3</exec.version>
+    <deploy.version>3.2.0</deploy.version>
+    <enforcer.version>3.6.3</enforcer.version>
+    <exec.version>3.6.4</exec.version>
     <failIfNoTests>false</failIfNoTests>
     <fastutil.version>8.5.12</fastutil.version>
-    <!-- Version of FFX  -->
-    <ffx.version>1.0.0</ffx.version>
-    <git-commit-id.version>9.0.2</git-commit-id.version>
-    <gmavenplus.version>4.3.1</gmavenplus.version>
-    <graal.version>25.0.2</graal.version>
-    <groovy-all.version>5.0.4</groovy-all.version>
-    <guava.version>33.5.0-jre</guava.version>
-    <install.version>3.1.4</install.version>
-    <jacoco.version>0.8.14</jacoco.version>
+    <git-commit-id.version>10.0.1</git-commit-id.version>
+    <gmavenplus.version>5.1.0</gmavenplus.version>
+    <graal.version>25.4.4.1.1</graal.version>
+    <groovy-all.version>6.0.0</groovy-all.version>
+    <guava.version>33.7.2-jre</guava.version>
+    <install.version>3.2.0</install.version>
+    <jacoco.version>0.8.15</jacoco.version>
     <jacoco.skip>true</jacoco.skip>
-    <jar.version>3.5.0</jar.version>
+    <jar.version>3.5.1</jar.version>
     <jarsigner.version>3.1.0</jarsigner.version>
-    <javaparser.version>3.28.0</javaparser.version>
+    <javaparser.version>3.28.2</javaparser.version>
     <java3d.version>1.7.2</java3d.version>
     <javadoc.version>3.12.0</javadoc.version>
     <jakarta-xml.version>4.0.5</jakarta-xml.version>
-    <jdepend.version>2.2.0</jdepend.version>
-    <jna.version>5.18.1</jna.version>
+    <jdepend.version>2.2.1</jdepend.version>
+    <jna.version>5.19.1</jna.version>
     <jogamp-fat.version>2.6.0</jogamp-fat.version>
     <jopenmm.version>8.3.4</jopenmm.version>
     <junit.version>4.13.2</junit.version>
     <jxr.version>3.6.0</jxr.version>
     <linkcheck.skip>true</linkcheck.skip>
     <linkcheck.version>1.2</linkcheck.version>
-    <log4j.version>2.25.3</log4j.version>
+    <log4j.version>2.26.1</log4j.version>
     <maven.build.timestamp.format>MM-dd-yyyy</maven.build.timestamp.format>
     <maven.javadoc.skip>false</maven.javadoc.skip>
     <maven.jxr.skip>false</maven.jxr.skip>
@@ -1086,27 +1070,28 @@
     <project-info-reports.version>3.9.0</project-info-reports.version>
     <!-- Setting the source encoding is required for builds that are platform independent. -->
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <properties.version>1.3.0</properties.version>
+    <properties.version>1.3.1</properties.version>
     <!-- Default locations for deploying a release (can be over-ridden by settings.xml) -->
     <release.repo>file:release</release.repo>
     <release.version>3.3.1</release.version>
-    <resources.version>3.4.0</resources.version>
+    <resources.version>3.5.0</resources.version>
     <scm.version>2.2.1</scm.version>
-    <site.version>3.21.0</site.version>
+    <site.version>3.22.0</site.version>
     <skipSurefireReport>false</skipSurefireReport>
     <skipTests>true</skipTests>
+    <slf4j.version>2.0.20</slf4j.version>
     <!-- Default locations for deploying snapshots (can be over-ridden by settings.xml) -->
     <snapshot.repo>file:lib</snapshot.repo>
     <source.version>3.4.0</source.version>
-    <spotbugs.version>4.9.8</spotbugs.version>
-    <surefire.version>3.5.5</surefire.version>
+    <spotbugs.version>4.10.4</spotbugs.version>
+    <surefire.version>3.6.0</surefire.version>
     <!-- Control the target JRE version -->
     <targetVersion>25</targetVersion>
     <timestamp>${maven.build.timestamp}</timestamp>
-    <tornado.version>1.1.0</tornado.version>
+    <tornado.version>7.0.1-jdk22plus</tornado.version>
     <!-- This is the javax.vecmath version used by CDK -->
     <vecmath.version>1.5.2</vecmath.version>
-    <versions.version>2.21.0</versions.version>
+    <versions.version>2.22.0</versions.version>
     <!-- Default locations for deploying the website (can be over-ridden by settings.xml) -->
     <website.repo>file:website</website.repo>
     <wrapper.version>3.3.4</wrapper.version>
@@ -1211,6 +1196,7 @@
       <plugin>
         <artifactId>maven-pmd-plugin</artifactId>
         <configuration>
+          <skip>false</skip>
           <linkXRef>true</linkXRef>
           <minimumPriority>2</minimumPriority>
           <minimumTokens>500</minimumTokens>
@@ -1281,5 +1267,5 @@
     <url>https://github.com/SchniedersLab/forcefieldx</url>
   </scm>
   <url>https://ffx.biochem.uiowa.edu</url>
-  <version>26.0.1</version>
+  <version>26.0.4</version>
 </project>

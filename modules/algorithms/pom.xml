@@ -4,9 +4,9 @@
          http://maven.apache.org/maven-v4_0_0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>edu.uiowa.eng.ffx</groupId>
+    <groupId>edu.uiowa.biochem.ffx</groupId>
     <artifactId>forcefieldx</artifactId>
-    <version>26.0.1</version>
+    <version>26.0.4</version>
     <relativePath>../../pom.xml</relativePath>
   </parent>
   <artifactId>ffx-algorithms</artifactId>
@@ -93,7 +93,6 @@
             <configuration>
               <compilerArgs>
                 <arg>-Xlint:all,-serial,-processing,-this-escape</arg>
-                <arg>-ApropertyDir=${project.parent.basedir}/src/site/asciidoc/properties</arg>
                 <arg>-proc:full</arg>
                 <arg>--add-modules</arg>
                 <arg>jdk.incubator.vector</arg>
@@ -105,6 +104,9 @@
                   <version>${project.version}</version>
                 </path>
               </annotationProcessorPaths>
+              <annotationProcessors>
+                <annotationProcessor>ffx.utilities.PropertyProcessor</annotationProcessor>
+              </annotationProcessors>
             </configuration>
           </execution>
         </executions>

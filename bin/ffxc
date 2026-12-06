@@ -137,16 +137,16 @@ if [ -x "$awkCmd" ]; then
     fi
 fi
 
-# Detect JDK version; disallow JDKs other than 25 up to 26.
+# Detect JDK version; disallow JDKs other than 25 up to 27.
 if [ $hasAwkSed ]; then
     JVERS="$(java -version 2>&1 | awk '/version/ {print $3;}' | sed 's/\"//g')"
     JVFIRST="$(echo "$JVERS" | awk 'BEGIN { FS = "[.-]"; } { print $1 }')"
 
-    if [ "$JVFIRST" -lt 25 ] || [ "$JVFIRST" -gt 26 ]; then
-        echo " Illegal Java version detected (${JVERS}). Please use JDK 25 through 26." 1>&2
+    if [ "$JVFIRST" -lt 25 ] || [ "$JVFIRST" -gt 27 ]; then
+        echo " Illegal Java version detected (${JVERS}). Please use JDK 25 through 27." 1>&2
     fi
 
-    EXTRA_JVM_ARGUMENTS="${EXTRA_JVM_ARGUMENTS} --add-opens=java.desktop/java.awt=ALL-UNNAMED --add-exports=java.base/java.lang=ALL-UNNAMED --add-exports=java.desktop/sun.awt=ALL-UNNAMED --add-exports=java.desktop/sun.java2d=ALL-UNNAMED --enable-native-access=ALL-UNNAMED"
+    EXTRA_JVM_ARGUMENTS="${EXTRA_JVM_ARGUMENTS} --sun-misc-unsafe-memory-access=allow --add-opens=java.desktop/java.awt=ALL-UNNAMED --add-exports=java.base/java.lang=ALL-UNNAMED --add-exports=java.desktop/sun.awt=ALL-UNNAMED --add-exports=java.desktop/sun.java2d=ALL-UNNAMED --enable-native-access=ALL-UNNAMED"
 
     if [ "$JVFIRST" -gt 23 ]; then
         EXTRA_JVM_ARGUMENTS="${EXTRA_JVM_ARGUMENTS} -XX:+UnlockExperimentalVMOptions -XX:+UseCompactObjectHeaders"
@@ -168,7 +168,7 @@ if [ $hasAwkSed ]; then
       fi
     fi
 else
-    echo " The JRE and CUDA toolkit versions could not be autodetected. Please use JDK 25 through 26 and (optionally) CUDA toolkit 11.1 or later."
+    echo " The JRE and CUDA toolkit versions could not be autodetected. Please use JDK 25 through 27 and (optionally) CUDA toolkit 11.1 or later."
 fi
 
 # For Cygwin, switch paths to Windows format before running java
@@ -195,33 +195,14 @@ fi
 # EXTRA_JVM_ARGUMENTS="${EXTRA_JVM_ARGUMENTS} -agentlib:native-image-agent=config-merge-dir=${BASEDIR}/bin/META-INF/native-image"
 
 # TornadoVM Flags
-JAVA_FLAGS=""
-if [ -n "$TORNADO_SDK" ] ; then
-  echo "TORNADO detected at: $TORNADO_SDK"
-
-  PROVIDERS=" \
-    -Dtornado.load.api.implementation=uk.ac.manchester.tornado.runtime.tasks.TornadoTaskGraph \
-    -Dtornado.load.runtime.implementation=uk.ac.manchester.tornado.runtime.TornadoCoreRuntime \
-    -Dtornado.load.tornado.implementation=uk.ac.manchester.tornado.runtime.common.Tornado \
-    -Dtornado.load.annotation.implementation=uk.ac.manchester.tornado.annotation.ASMClassVisitor \
-    -Dtornado.load.annotation.parallel=uk.ac.manchester.tornado.api.annotations.Parallel"
-
-   TORNADO_FLAGS="
-      --module-path ${TORNADO_SDK}/share/java/tornado-ffx \
-      --upgrade-module-path ${TORNADO_SDK}/share/java/graalJars \
-      --add-modules ALL-SYSTEM,tornado.runtime,tornado.annotation,tornado.drivers.common,tornado.drivers.opencl \
-      @${TORNADO_SDK}/etc/exportLists/common-exports \
-      @${TORNADO_SDK}/etc/exportLists/opencl-exports "
-#      --add-modules tornado.drivers.ptx \
-#      @${TORNADO_SDK}/etc/exportLists/ptx-exports \
-#      --add-modules tornado.drivers.spirv \
-#      @${TORNADO_SDK}/etc/exportLists/spirv-exports" 
-      
-   JLP="${TORNADO_SDK}/lib:$JLP"
-   JAVA_FLAGS="-server -XX:+UseParallelGC -XX:-UseCompressedOops -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI -XX:-UseCompressedClassPointers --enable-preview ${TORNADO_FLAGS} ${PROVIDERS} "
+TORNADO_ARGFILE=""
+if [ -n "$TORNADOVM_HOME" ] ; then
+  echo " TornadoVM detected at: $TORNADOVM_HOME"
+  echo " Using argument file:   $TORNADOVM_HOME/tornado-argfile"
+  TORNADO_ARGFILE="@$TORNADOVM_HOME/tornado-argfile"
 fi
 
-exec "$JAVACMD" $JAVA_FLAGS $EXTRA_JVM_ARGUMENTS \
+exec "$JAVACMD" $TORNADO_ARGFILE $EXTRA_JVM_ARGUMENTS \
   -classpath "$CLASSPATH" \
   -Djava.library.path="$JLP" \
   -Djava.awt.headless="true" \

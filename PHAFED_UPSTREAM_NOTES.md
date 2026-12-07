@@ -18,3 +18,9 @@
   `lambda.titration.initial` -> `initial.titration.lambda`, `lambda.tautomer.initial` -> `initial.tautomer.lambda`,
   `esv.special.residues.*` changed, and uses a single `esvState` where phafed has per-lambda `esvStates`.
   The merge needs a port plus a build and a smoke test before it replaces the benchmark build.
+
+## Dec 7, 2026: source updated to the upstream/Thiel titration table (user request)
+`TitrationUtils.Titration` in phafed now matches upstream: `GLHtoGLU` pKa 4.25 -> 4.4 and `CYStoCYD` freeEnergyDiff2 0.0 -> -26.48.
+All other rows (ASH, GLH tautomer, LYS, HIS, HID/HIE) were already identical. The running benchmark build (`ffx-equilfix`, Nov 23) still has 4.25;
+GLU results from it equal model-pKa-4.40 results shifted by -0.15 pH units (see clean_pka.py `ALT_SHIFT`). No ASP Fmod change exists in Thiel's capped-penta
+production keys (12.730 / -107.430 / 166.369, bias 2.5 / 2.0).

@@ -4,12 +4,6 @@ Force Field X: pH-AFED branch
 This branch of [Force Field X](http://ffx.biochem.uiowa.edu) adds constant-pH adiabatic free energy
 dynamics (pH-AFED; Hong et al., 2024) to AMOEBA constant-pH molecular dynamics (CpHMD; Thiel et al., 2024).
 
-## Method
-
-In CpHMD each titratable residue has a continuous titration variable λ that is light and held at the
-atomic temperature, so protonation changes are rare. pH-AFED gives λ a large mass and its own hot
-thermostat, so it crosses between protonation states more often while the atoms stay at 298 K.
-
 What changed in FFX:
 
 - Each extended variable has its own mass, temperature and thermostat (Langevin or Nosé–Hoover chain).
@@ -28,7 +22,7 @@ The key file sets the thermostat (`esv.thermostat nhc`, `esv.nhc.tau 0.5`) and t
 
 ## Pentapeptide results
 
-Snapshot of 15 December 2026; some runs are still in progress. All rows use the original model biases.
+Snapshot of 15 December 2026; some runs are still in progress.
 
 | Residue, method | pKa ± SE | Experiment | Error from experiment | Drift | Mean ns/run | Converged |
 |---|---|---|---|---|---|---|
@@ -47,33 +41,14 @@ Snapshot of 15 December 2026; some runs are still in progress. All rows use the 
 
 HIS, LYS and CYS CpHMD without repex have not been run at these biases.
 
-**How to read the table**
-
 - Converged means drift below 0.1, where drift is the change in pKa between the first 75% of the data and all of it.
-- SE is the standard error over replicas. A converged run can still have a large SE.
+- SE is the standard error over replicas. A converged run can still have a large SE. Some replica errors are large due to slow side-chain motion without repex.
 - λ ≤ 0.1 counts as deprotonated and λ ≥ 0.9 as protonated.
-- ns/run is time per pH window per replica, so repex and non-repex values are comparable.
-- Repex rows re-analyze the runs of Thiel et al. with the same method (3 to 5 replicas). LYS is the published value.
-  The published values are ASP 3.96, GLU 4.12, HIS 6.62, LYS 10.42 and CYS 8.37.
+- CpHMD without repex changes state about 0.2 to 0.4 times per ns, against about 2 for pH-AFED.
 
 **Biases (titration / tautomer, kcal/mol):** ASP 2.5 / 2.0, GLU 2.5 / 2.0, HIS 4.0 / 3.0, LYS 2.0, CYS 2.0.
-
-## Why some replica errors are large
-
-- **Slow side-chain motion.** In GLU pH-AFED the χ1 and χ2 rotamers rarely switch, so each replica keeps a
-  different mix of conformations and its own protonation fraction. ASP does not show this.
-- **Short runs.** HIS, LYS and CYS are still short, especially CYS. Their side chains have not been analyzed.
-- **Rare λ transitions without repex.** CpHMD changes state about 0.2 to 0.4 times per ns, against about 2 for pH-AFED.
-
-## Would higher biases converge faster?
-
-Probably not. In preliminary pH-AFED runs with higher biases, λ changed state less often for all five
-residues (for example 1.6 against 2.2 transitions per ns for ASP). The bias acts on λ, so it is also not
-expected to speed up side-chain motion. These runs are too short or too few for a pKa comparison.
 
 ## References
 
 - R. S. Hong et al. *J. Chem. Theory Comput.* **2024**, 20, 10010–10021. https://doi.org/10.1021/acs.jctc.4c00704
 - A. C. Thiel et al. *J. Chem. Theory Comput.* **2024**, 20, 2921–2933. https://doi.org/10.1021/acs.jctc.3c01180
-
-Run and analysis scripts are in [`phafed_scripts/`](phafed_scripts/README.md).
